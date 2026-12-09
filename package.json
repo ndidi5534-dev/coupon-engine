@@ -1,0 +1,19 @@
+{
+  "name": "coupon-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small coupon service: create coupons, apply them to a cart total, look up their state.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2"
+  }
+}
