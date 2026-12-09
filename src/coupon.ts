@@ -65,6 +65,39 @@ export function parseNewCoupon(input: unknown, today: string): ParseResult {
   return { ok: true, coupon: { code, discount, expiresOn, usageLimit, minimumOrder } };
 }
 
+export type CouponStatus = 'active' | 'expired' | 'used_up';
+
+export type Rejection = 'COUPON_EXPIRED' | 'USAGE_LIMIT_REACHED' | 'MINIMUM_ORDER_NOT_MET';
+
+/** Expired takes precedence over used up: an expired coupon can never be used again. */
+export function couponStatus(coupon: Coupon, today: string): CouponStatus {
+  if (today > coupon.expiresOn) return 'expired';
+  if (coupon.timesUsed >= coupon.usageLimit) return 'used_up';
+  return 'active';
+}
+
+/**
+ * Why a coupon cannot be applied to this cart, or null if it can.
+ *
+ * - Expiry is inclusive: a coupon expiring 2026-03-31 still works on
+ *   2026-03-31 (the SPRING example).
+ * - The minimum order is inclusive and is checked against the cart total
+ *   before the discount: SAVE10 with a 50.00 minimum works on 50.00 and is
+ *   rejected on 49.99.
+ * - Checks about the coupon itself come before the check about this cart,
+ *   so an expired coupon is reported as expired whatever the cart total.
+ *
+ * The usage check here only gives an early answer. Two checkouts can both
+ * pass it for the last use; storage makes the final decision atomically.
+ */
+export function rejectionFor(coupon: Coupon, cartTotal: Cents, today: string): Rejection | null {
+  const status = couponStatus(coupon, today);
+  if (status === 'expired') return 'COUPON_EXPIRED';
+  if (status === 'used_up') return 'USAGE_LIMIT_REACHED';
+  if (coupon.minimumOrder !== null && cartTotal < coupon.minimumOrder) return 'MINIMUM_ORDER_NOT_MET';
+  return null;
+}
+
 function parseDiscount(input: unknown, errors: FieldErrors): Discount | null {
   if (!isRecord(input) || (input.type !== 'percentage' && input.type !== 'fixed')) {
     errors.discount = 'Must be { "type": "percentage" | "fixed", "value": ... }.';

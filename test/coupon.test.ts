@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNewCoupon } from '../src/coupon.ts';
+import { couponStatus, parseNewCoupon, rejectionFor, type Coupon } from '../src/coupon.ts';
 
 const TODAY = '2026-12-09';
 
@@ -91,5 +91,64 @@ describe('parseNewCoupon', () => {
     const result = parseNewCoupon({}, TODAY);
     assert.equal(result.ok, false);
     assert.deepEqual(Object.keys(result.ok ? {} : result.errors).sort(), ['code', 'discount', 'expiresOn', 'usageLimit']);
+  });
+});
+
+function coupon(overrides: Partial<Coupon> = {}): Coupon {
+  return {
+    code: 'SAVE10',
+    discount: { type: 'percentage', percent: 10 },
+    expiresOn: '2027-06-30',
+    usageLimit: 100,
+    minimumOrder: 5000,
+    timesUsed: 0,
+    createdAt: '2026-12-09T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('rejectionFor', () => {
+  it('accepts a cart exactly at the minimum order (SAVE10 on 50.00)', () => {
+    assert.equal(rejectionFor(coupon(), 5000, TODAY), null);
+  });
+
+  it('rejects a cart one cent below the minimum order (SAVE10 on 49.99)', () => {
+    assert.equal(rejectionFor(coupon(), 4999, TODAY), 'MINIMUM_ORDER_NOT_MET');
+  });
+
+  it('ignores the minimum when there is none', () => {
+    assert.equal(rejectionFor(coupon({ minimumOrder: null }), 1, TODAY), null);
+  });
+
+  it('still accepts a coupon on its expiry date (SPRING on 2026-03-31)', () => {
+    assert.equal(rejectionFor(coupon({ expiresOn: '2026-03-31' }), 10000, '2026-03-31'), null);
+  });
+
+  it('rejects a coupon the day after it expires', () => {
+    assert.equal(rejectionFor(coupon({ expiresOn: '2026-03-31' }), 10000, '2026-04-01'), 'COUPON_EXPIRED');
+  });
+
+  it('rejects a coupon that has reached its usage limit', () => {
+    assert.equal(rejectionFor(coupon({ usageLimit: 3, timesUsed: 3 }), 10000, TODAY), 'USAGE_LIMIT_REACHED');
+    assert.equal(rejectionFor(coupon({ usageLimit: 3, timesUsed: 2 }), 10000, TODAY), null);
+  });
+
+  it('reports problems with the coupon before problems with the cart', () => {
+    const expiredAndTooSmall = coupon({ expiresOn: '2026-01-01' });
+    assert.equal(rejectionFor(expiredAndTooSmall, 100, TODAY), 'COUPON_EXPIRED');
+    const usedUpAndTooSmall = coupon({ usageLimit: 1, timesUsed: 1 });
+    assert.equal(rejectionFor(usedUpAndTooSmall, 100, TODAY), 'USAGE_LIMIT_REACHED');
+  });
+});
+
+describe('couponStatus', () => {
+  it('is active, used_up or expired', () => {
+    assert.equal(couponStatus(coupon(), TODAY), 'active');
+    assert.equal(couponStatus(coupon({ usageLimit: 1, timesUsed: 1 }), TODAY), 'used_up');
+    assert.equal(couponStatus(coupon({ expiresOn: '2026-12-08' }), TODAY), 'expired');
+  });
+
+  it('reports expired over used_up', () => {
+    assert.equal(couponStatus(coupon({ expiresOn: '2026-12-08', usageLimit: 1, timesUsed: 1 }), TODAY), 'expired');
   });
 });
