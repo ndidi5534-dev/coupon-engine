@@ -67,3 +67,24 @@ Errors look like `{"error":{"code":"MINIMUM_ORDER_NOT_MET","message":"This coupo
 - **422 vs 400.** 400 means the request is malformed; 422 means it's valid but the coupon rules refuse it. A malformed code at checkout is reported as "not found", since the customer only needs to know it doesn't work.
 
 **Stack.** Plain `node:http`, because three routes don't need a framework. The frontend is one HTML page and one script with no build step, served by the same process. Tests use `node:test`.
+
+## 3. What I didn't build
+
+- **Reserve on apply, confirm on payment.** In a real checkout, applying a coupon and paying are separate steps. Here apply consumes the use immediately, because the brief has a single apply operation.
+- **Protection against double submits.** Applying twice to the same cart counts twice. The fix is an idempotency key per cart, but there's no cart identity in the brief.
+- **Authentication.** Anyone who can reach the API can create coupons. The brief has no users or roles, and adding fake ones would be scope for its own sake.
+- **Per-customer limits** ("once per customer"). There are no customers in the model.
+- **Rate limiting / code guessing.** This belongs in front of the service (gateway or WAF), not in it.
+- **Listing, editing or deleting coupons.** Not asked for. Editing a coupon that's already been used also raises policy questions (does lowering the limit below `timesUsed` cancel uses?).
+- **Multiple currencies, coupon stacking, per-product coupons.** All amounts are one currency and one coupon applies to the whole cart total.
+- **Browser tests for the page.** The API behind it is tested; the page itself was checked by hand.
+
+## 4. In production
+
+- **Postgres** with the same conditional `UPDATE` (or `SELECT … FOR UPDATE`), shared by several app instances behind a load balancer. Schema migrations instead of `CREATE TABLE IF NOT EXISTS`.
+- **Reservations:** apply reserves a use with an expiry, order completion confirms it, and abandoned carts release it after a timeout. Keyed by cart/order id, which also makes apply idempotent.
+- **Hot coupons:** a single row for a popular code becomes a write hotspot at checkout peaks. If it showed up in metrics, I'd move to pre-allocated or sharded counters.
+- **Authentication** for coupon management, with an audit log of who created or changed what.
+- **Rate limiting** on apply per session/IP, and identical responses for unknown and expired codes if enumeration becomes a concern.
+- **The merchant's time zone** for expiry, instead of UTC.
+- **Observability:** metrics for apply latency and rejection reasons (a spike in `USAGE_LIMIT_REACHED` or `COUPON_NOT_FOUND` is a business signal), plus structured logs.
