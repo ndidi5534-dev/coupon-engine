@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coupon Engine</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+    h1 { font-size: 1.4rem; }
+    h2 { font-size: 1.05rem; margin-top: 0; }
+    .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+    section { border: 1px solid #d0d7de; border-radius: 6px; padding: 1rem; }
+    label { display: block; margin-bottom: .6rem; font-weight: 500; }
+    input, select { display: block; width: 100%; box-sizing: border-box; padding: .35rem; margin-top: .2rem; font: inherit; }
+    button { padding: .4rem .9rem; font: inherit; cursor: pointer; }
+    .hint { font-weight: 400; color: #59636e; font-size: .85rem; }
+    .result { margin-top: .8rem; padding: .6rem; border-radius: 4px; white-space: pre-wrap; }
+    .result:empty { display: none; }
+    .ok { background: #dafbe1; }
+    .error { background: #ffebe9; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; margin: 0; }
+    dt { color: #59636e; }
+    dd { margin: 0; }
+  </style>
+</head>
+<body>
+  <h1>Coupon Engine</h1>
+
+  <div class="panels">
+    <section>
+      <h2>Create a coupon</h2>
+      <form id="create-form">
+        <label>Code <span class="hint">3–32 letters, digits or hyphens</span>
+          <input name="code" required placeholder="SAVE10">
+        </label>
+        <label>Discount type
+          <select name="discountType">
+            <option value="percentage">Percentage</option>
+            <option value="fixed">Fixed amount</option>
+          </select>
+        </label>
+        <label>Discount value <span class="hint" id="discount-hint">whole percent, 1–100</span>
+          <input name="discountValue" required inputmode="decimal" placeholder="10">
+        </label>
+        <label>Expires on <span class="hint">last valid day, UTC</span>
+          <input name="expiresOn" type="date" required>
+        </label>
+        <label>Usage limit
+          <input name="usageLimit" type="number" min="1" step="1" required value="100">
+        </label>
+        <label>Minimum order <span class="hint">optional</span>
+          <input name="minimumOrder" inputmode="decimal" placeholder="50.00">
+        </label>
+        <button type="submit">Create</button>
+      </form>
+      <div class="result" id="create-result" role="status"></div>
+    </section>
+
+    <section>
+      <h2>Checkout</h2>
+      <form id="apply-form">
+        <label>Cart total
+          <input name="cartTotal" required inputmode="decimal" placeholder="80.00">
+        </label>
+        <label>Coupon code
+          <input name="code" required placeholder="SAVE10">
+        </label>
+        <button type="submit">Apply</button>
+      </form>
+      <div class="result" id="apply-result" role="status"></div>
+    </section>
+
+    <section>
+      <h2>Look up a coupon</h2>
+      <form id="lookup-form">
+        <label>Coupon code
+          <input name="code" required placeholder="SAVE10">
+        </label>
+        <button type="submit">Look up</button>
+      </form>
+      <div class="result" id="lookup-result" role="status"></div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
