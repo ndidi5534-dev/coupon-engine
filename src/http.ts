@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { CouponService, ErrorCode, ServiceError } from './service.ts';
 
@@ -5,8 +6,20 @@ import type { CouponService, ErrorCode, ServiceError } from './service.ts';
 //   POST /api/coupons          create a coupon            201 | 400 | 409
 //   GET  /api/coupons/:code    a coupon's current state   200 | 404
 //   POST /api/apply            apply a code to a cart     200 | 400 | 404 | 422
+//   GET  /, /app.js            the frontend
 
 const MAX_BODY_BYTES = 10_000;
+
+// The frontend is two fixed files, read once at startup. Serving a fixed
+// list instead of mapping URLs onto the filesystem rules out path traversal.
+const STATIC_FILES = new Map([
+  ['/', staticFile('index.html', 'text/html; charset=utf-8')],
+  ['/app.js', staticFile('app.js', 'text/javascript; charset=utf-8')],
+]);
+
+function staticFile(name: string, type: string) {
+  return { type, body: readFileSync(new URL(`../public/${name}`, import.meta.url)) };
+}
 
 const STATUS_FOR: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
@@ -64,6 +77,14 @@ async function route(service: CouponService, req: IncomingMessage, res: ServerRe
     allowMethod(req, 'POST');
     const outcome = service.apply(await readJson(req));
     return outcome.ok ? sendJson(res, 200, outcome.result) : sendServiceError(res, outcome);
+  }
+
+  const file = STATIC_FILES.get(pathname);
+  if (file) {
+    allowMethod(req, 'GET');
+    res.writeHead(200, { 'Content-Type': file.type });
+    res.end(file.body);
+    return;
   }
 
   throw new HttpError(404, 'NOT_FOUND', `No route for ${req.method} ${pathname}.`);

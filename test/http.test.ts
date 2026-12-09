@@ -99,6 +99,22 @@ describe('HTTP API', () => {
     assert.equal(status, 413);
   });
 
+  it('serves the frontend page and script', async () => {
+    const page = await fetch(`${base}/`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/);
+    assert.match(await page.text(), /<script src="\/app.js">/);
+
+    const script = await fetch(`${base}/app.js`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get('content-type') ?? '', /javascript/);
+  });
+
+  it('does not serve other files', async () => {
+    assert.equal((await fetch(`${base}/index.html/../../package.json`)).status, 404);
+    assert.equal((await fetch(`${base}/%2e%2e/package.json`)).status, 404);
+  });
+
   it('returns 405 for the wrong method and 404 for unknown routes', async () => {
     assert.equal((await call('GET', '/api/apply')).status, 405);
     assert.equal((await call('DELETE', '/api/coupons/SAVE10')).status, 405);
