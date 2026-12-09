@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { CodeTakenError, CouponRepository } from '../src/repository.ts';
 import type { NewCoupon } from '../src/coupon.ts';
 
@@ -65,22 +67,31 @@ describe('CouponRepository with two connections to one file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'coupon-engine-'));
   after(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('lets only one of two checkouts take the last use', () => {
+  it('never records more uses than the limit when checkouts run in parallel', async () => {
     const path = join(dir, 'race.db');
-    const first = new CouponRepository(path);
-    const second = new CouponRepository(path);
-    first.insert(tenoff, CREATED_AT);
+    const limit = 200;
+    const repo = new CouponRepository(path);
+    repo.insert({ ...tenoff, usageLimit: limit }, CREATED_AT);
 
-    // Both checkouts have read the coupon and seen one use left.
-    assert.equal(first.find('TENOFF')?.timesUsed, 0);
-    assert.equal(second.find('TENOFF')?.timesUsed, 0);
+    // Four threads, each with its own connection, try 150 uses each
+    // (600 attempts for 200 uses) starting at the same moment.
+    const start = new SharedArrayBuffer(4);
+    const workers = Array.from(
+      { length: 4 },
+      () =>
+        new Worker(new URL('./helpers/record-uses.worker.ts', import.meta.url), {
+          workerData: { path, code: 'TENOFF', attempts: 150, start },
+        }),
+    );
+    await Promise.all(workers.map((worker) => once(worker, 'message')));
+    Atomics.store(new Int32Array(start), 0, 1);
+    Atomics.notify(new Int32Array(start), 0);
+    const recorded = await Promise.all(workers.map(async (worker) => (await once(worker, 'message'))[0] as number));
 
-    const results = [first.recordUse('TENOFF'), second.recordUse('TENOFF')];
-    assert.deepEqual(results.sort(), [false, true]);
-    assert.equal(first.find('TENOFF')?.timesUsed, 1);
-
-    first.close();
-    second.close();
+    const total = recorded.reduce((sum, n) => sum + n, 0);
+    assert.equal(total, limit, 'successful uses reported to checkouts');
+    assert.equal(repo.find('TENOFF')?.timesUsed, limit, 'uses stored');
+    repo.close();
   });
 
   it('keeps coupons after the database is reopened', () => {
